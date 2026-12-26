@@ -7,10 +7,8 @@ using Markdown
 
 using HTTP
 using JSON3
-using DataFrames
-using ProgressMeter
 
-const EXO_BASE_URL = get(ENV, "EXO_BASE_URL", "http://localhost:52415")
+exo_url() = rstrip(get(ENV, "EXO_BASE_URL", "http://localhost:52415"), '/')
 const DEFAULT_MODEL = Ref{String}("gemma2-9b")
 const DEFAULT_LANG = Ref{String}("English")
 
@@ -158,9 +156,9 @@ function translate_with_exo(
     model::String = default_model(),
     promptfn::Function = default_promptfn,
 )
-    prompt = promptfn(doc)
+    prompt = applicable(promptfn, doc, language) ? promptfn(doc, language) : promptfn(doc)
     chat_response = HTTP.post(
-        joinpath(EXO_BASE_URL, "v1", "chat", "completions"),
+        exo_url() * "/v1/chat/completions",
         Dict("Content-Type" => "application/json"),
         Dict(
             "model" => model,
@@ -170,11 +168,11 @@ function translate_with_exo(
     )
     chat_json_body = JSON3.read(chat_response.body)
     content = replace(chat_json_body[:choices][begin][:message][:content], "<end_of_turn>" => "")
-    doclines = split(content, "\n")
-    if startswith(first(doclines), "\"\"\"")
+    doclines = split(strip(content), "\n")
+    if strip(first(doclines)) == "\"\"\""
         popfirst!(doclines)
     end
-    if startswith(last(doclines), "\"\"\"")
+    if !isempty(doclines) && strip(last(doclines)) == "\"\"\""
         pop!(doclines)
     end
     docstr = join(doclines, "\n")
